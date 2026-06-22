@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f0f2f5;
+      color: #222;
+      min-height: 100vh;
+    }
+
+    nav {
+      background: #fff;
+      border-bottom: 1px solid #e8e8e8;
+      padding: .9rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    nav .brand { font-weight: 700; font-size: 1.1rem; color: #4f6ef7; }
+
+    nav .user-info { display: flex; align-items: center; gap: 1rem; font-size: .9rem; color: #555; }
+
+    .badge {
+      padding: .2rem .65rem;
+      border-radius: 20px;
+      font-size: .75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .badge-admin { background: #fed7d7; color: #c53030; }
+    .badge-user  { background: #c6f6d5; color: #276749; }
+
+    button.logout {
+      padding: .4rem .9rem;
+      background: transparent;
+      border: 1.5px solid #ddd;
+      border-radius: 8px;
+      font-size: .85rem;
+      cursor: pointer;
+      transition: background .2s;
+    }
+
+    button.logout:hover { background: #f7f7f7; }
+
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1.5rem; }
+
+    .section-title {
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #333;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+
+    .profile-item label { font-size: .78rem; color: #888; display: block; margin-bottom: .2rem; }
+    .profile-item span  { font-size: .95rem; font-weight: 500; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+
+    th {
+      text-align: left;
+      padding: .65rem 1rem;
+      background: #f7f8fa;
+      color: #666;
+      font-size: .78rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      border-bottom: 1px solid #eee;
+    }
+
+    td {
+      padding: .7rem 1rem;
+      border-bottom: 1px solid #f3f3f3;
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    button.delete-btn {
+      padding: .3rem .75rem;
+      background: #fff5f5;
+      color: #e53e3e;
+      border: 1.5px solid #fed7d7;
+      border-radius: 6px;
+      font-size: .8rem;
+      cursor: pointer;
+      transition: background .2s;
+    }
+
+    button.delete-btn:hover { background: #fed7d7; }
+
+    .loading { color: #888; font-size: .9rem; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <span class="brand">Token Login</span>
+    <div class="user-info">
+      <span id="navUsername">…</span>
+      <span class="badge" id="navBadge"></span>
+      <button class="logout" id="logoutBtn">Esci</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Profilo (visibile a tutti) -->
+    <p class="section-title">Il mio profilo</p>
+    <div class="card">
+      <div class="profile-grid" id="profileGrid">
+        <p class="loading">Caricamento…</p>
+      </div>
+    </div>
+
+    <!-- Pannello admin (visibile solo a ROLE_ADMIN) -->
+    <div id="adminPanel" style="display:none">
+      <p class="section-title">Gestione utenti</p>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Email</th>
+              <th>Ruoli</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="5" class="loading">Caricamento…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { getToken, logout, apiFetch } from '/js/auth.js';
+
+    if (!getToken()) window.location.href = '/login.html';
+
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+
+    async function init() {
+      const res = await apiFetch('/api/users/me');
+      if (!res) return;
+
+      const me = await res.json();
+      const isAdmin = me.roles?.includes('ROLE_ADMIN');
+
+      document.getElementById('navUsername').textContent = me.username;
+      const badge = document.getElementById('navBadge');
+      badge.textContent = isAdmin ? 'Admin' : 'User';
+      badge.className = `badge ${isAdmin ? 'badge-admin' : 'badge-user'}`;
+
+      renderProfile(me);
+
+      if (isAdmin) {
+        document.getElementById('adminPanel').style.display = 'block';
+        loadUsers();
+      }
+    }
+
+    function renderProfile(me) {
+      const grid = document.getElementById('profileGrid');
+      grid.innerHTML = `
+        <div class="profile-item"><label>Username</label><span>${me.username}</span></div>
+        <div class="profile-item"><label>Email</label><span>${me.email}</span></div>
+        <div class="profile-item"><label>Ruoli</label><span>${me.roles?.join(', ') ?? '—'}</span></div>
+      `;
+    }
+
+    async function loadUsers() {
+      const res = await apiFetch('/api/users');
+      if (!res || !res.ok) return;
+
+      const users = await res.json();
+      const tbody = document.getElementById('usersTableBody');
+
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="5">Nessun utente trovato.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => `
+        <tr id="row-${u.id}">
+          <td>${u.id}</td>
+          <td>${u.username}</td>
+          <td>${u.email}</td>
+          <td>${u.roles?.join(', ') ?? '—'}</td>
+          <td><button class="delete-btn" data-id="${u.id}">Elimina</button></td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', () => deleteUser(btn.dataset.id));
+      });
+    }
+
+    async function deleteUser(id) {
+      if (!confirm('Eliminare questo utente?')) return;
+      const res = await apiFetch(`/api/users/${id}`, { method: 'DELETE' });
+      if (res?.ok) document.getElementById(`row-${id}`)?.remove();
+    }
+
+    init();
+  </script>
+
+</body>
+</html>
